@@ -167,3 +167,13 @@ def test_state_check_constraint_rejects_unknown_state(conn):
     import sqlite3
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("INSERT INTO accounts (state, state_changed_at) VALUES ('bogus', 0)")
+
+
+def test_settle_wakes_only_due_resting_accounts(conn, box):
+    a = add_idle(conn, box, label="a")
+    b = add_idle(conn, box, label="b")
+    conn.execute("UPDATE accounts SET state='resting', resting_until=100 WHERE id=?", (a,))
+    conn.execute("UPDATE accounts SET state='resting', resting_until=101 WHERE id=?", (b,))
+    accounts.settle(conn, 100)
+    assert row(conn, a)["state"] == "idle" and row(conn, a)["resting_until"] is None
+    assert row(conn, b)["state"] == "resting"

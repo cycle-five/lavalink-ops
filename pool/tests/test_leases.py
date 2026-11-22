@@ -64,6 +64,7 @@ def test_single_account_comes_back_to_the_same_node(conn, box, settings, n1):
 
 def test_heartbeat_keeps_until_rotate_at(conn, box, settings, n1):
     add_idle(conn, box)
+    settings = settings.model_copy(update={"pool_heartbeat_seconds": 10**6})
     l = acquire(conn, n1, 0, settings)
     assert l.rotate_at == 6 * 3600
     assert hb(conn, l, n1, l.rotate_at - 1, settings) == "keep"
@@ -72,7 +73,7 @@ def test_heartbeat_keeps_until_rotate_at(conn, box, settings, n1):
 
 def test_lease_hours_zero_never_rotates(conn, box, settings, n1):
     add_idle(conn, box)
-    s = settings.model_copy(update={"pool_lease_hours": 0})
+    s = settings.model_copy(update={"pool_lease_hours": 0, "pool_heartbeat_seconds": 10**9})
     l = acquire(conn, n1, 0, s)
     assert l.rotate_at is None
     assert hb(conn, l, n1, 10**9, s) == "keep"
@@ -204,3 +205,29 @@ def test_resting_account_stays_resting_when_released(conn, box, settings, n1):
         accounts.record_failure(conn, a, "bot_check", "check", i, settings)
     release(conn, l.id, n1, "rotated", None, 10, settings)
     assert state(conn, a)["state"] == "resting"
+
+
+def test_late_heartbeat_does_not_revive_a_stale_lease(conn, box, settings, n1):
+    a = add_idle(conn, box)
+    l = acquire(conn, n1, 0, settings)
+    assert hb(conn, l, n1, 181, settings, pm=5.0, tok=b"late") == "release"
+    lease = conn.execute("SELECT * FROM leases").fetchone()
+    assert lease["end_reason"] == "expired" and lease["ended_at"] == 181
+    row = state(conn, a)
+    assert row["state"] == "resting" and row["resting_until"] == 781
+    assert row["playing_minutes"] == 0 and row["token"] != b"late"
+
+
+def test_refresh_refused_retires_a_resting_account_for_good(conn, box, settings, n1):
+    a = add_idle(conn, box)
+    for i in range(3):
+        accounts.record_failure(conn, a, "bot_check", "check", i, settings)
+    assert state(conn, a)["state"] == "resting"
+    assert accounts.record_failure(conn, a, "refresh_refused", "check", 10, settings) == "retired"
+    assert state(conn, a)["retired_reason"] == "Google refused the token"
+    assert acquire(conn, n1, 10**7, settings) is None
+
+
+def test_lease_repr_hides_the_sealed_token():
+    from app.leases import Lease
+    assert "SECRET" not in repr(Lease("i", 1, b"SECRET", None))

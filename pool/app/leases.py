@@ -1,7 +1,7 @@
 """Lease rules: which node holds which account, and when it must let go."""
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from . import accounts, db
 from .config import Settings
@@ -11,7 +11,7 @@ from .config import Settings
 class Lease:
     id: str
     account_id: int
-    sealed_token: bytes
+    sealed_token: bytes = field(repr=False)
     rotate_at: int | None
 
 
@@ -80,6 +80,13 @@ def heartbeat(
         if lease is None:
             return "release"
         aid = lease["account_id"]
+        if lease["last_heartbeat_at"] < now - 3 * s.pool_heartbeat_seconds:
+            # Already stale: a late heartbeat must not revive it.
+            accounts._end_open_lease(
+                conn, aid, now, "expired", "resting",
+                now + s.pool_expired_lease_rest_seconds,
+            )
+            return "release"
         conn.execute(
             "UPDATE leases SET last_heartbeat_at=? WHERE id=?", (now, lease_id)
         )

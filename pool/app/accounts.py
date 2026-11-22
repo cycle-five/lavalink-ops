@@ -167,12 +167,14 @@ def _record_failure(
         (account_id, kind, now if at is None else min(at, now), source),
     )
     state = row["state"]
-    if state not in ("idle", "leased"):
+    if state not in ("idle", "leased", "resting"):
         return state
     if kind == "refresh_refused":
         _set_state(conn, account_id, "retired", now,
                    retired_reason="Google refused the token")
         state = "retired"
+    elif state == "resting":
+        return state
     else:
         since = now - int(s.pool_strike_window_hours * 3600)
         n = conn.execute(
