@@ -32,6 +32,27 @@ jobs:
       - name: Run tests with coverage
         run: python -m pytest --cov=app --cov-report=term
 
+  pool-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: pool
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pool/pyproject.toml
+      - name: Install account pool + dev deps
+        run: pip install -e '.[dev]'
+      - name: Lint for unused imports / undefined names
+        run: |
+          pip install pyflakes
+          python -m pyflakes app tests
+      - name: Run tests with coverage
+        run: python -m pytest --cov=app --cov-report=term
+
   compose-config:
     runs-on: ubuntu-latest
     steps:
