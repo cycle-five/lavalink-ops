@@ -64,12 +64,17 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_open_lease_per_node
 """
 
 
-def connect(path: str) -> sqlite3.Connection:
+def connect(path: str, check_same_thread: bool = True) -> sqlite3.Connection:
     """Open the database, creating the schema.
 
     Autocommit (``isolation_level=None``): transactions are explicit via ``tx``.
+    ``check_same_thread=False`` is for the per-request connections of the web
+    apps, which a sync dependency and a sync route may touch from different
+    threadpool threads (never concurrently).
     """
-    conn = sqlite3.connect(path, isolation_level=None)
+    conn = sqlite3.connect(
+        path, isolation_level=None, check_same_thread=check_same_thread
+    )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
