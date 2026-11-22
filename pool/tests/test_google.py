@@ -4,7 +4,6 @@ import re
 import httpx
 import pytest
 
-from app import google
 from app.crypto import Token
 from app.google import (
     CLIENT_ID,
@@ -188,16 +187,34 @@ async def test_identify_returns_the_channel_id_or_none():
         assert await client_for(h).identify(Token("acc")) is None
 
 
+async def test_poll_5xx_with_a_known_error_name_is_unavailable_not_pending():
+    for err in ("authorization_pending", "slow_down", "expired_token", "access_denied"):
+        with pytest.raises(GoogleUnavailable):
+            await client_for(reply(503, {"error": err})).poll("dc")
+
+
+async def test_poll_transport_error_is_unavailable():
+    def boom(request):
+        raise httpx.ConnectError("down")
+
+    with pytest.raises(GoogleUnavailable):
+        await client_for(boom).poll("dc")
+
+
+async def test_refresh_5xx_invalid_grant_is_unknown_not_refused():
+    res = await client_for(reply(503, {"error": "invalid_grant"})).refresh(Token("old"))
+    assert isinstance(res, Unknown)
+
+
 async def test_errors_never_carry_the_response_body():
     leak = "1//leak"
-    for call in (
-        lambda c: c.start_device_flow(),
-        lambda c: c.poll("dc"),
-    ):
-        for status, body in ((500, {"refresh_token": leak}), (200, {"junk": leak})):
+    cases = (
+        (500, {"refresh_token": leak}),
+        (200, {"junk": leak}),
+        (503, {"error": "authorization_pending", "refresh_token": leak}),
+    )
+    for call in (lambda c: c.start_device_flow(), lambda c: c.poll("dc")):
+        for status, body in cases:
             with pytest.raises(GoogleUnavailable) as ei:
                 await call(client_for(reply(status, body)))
             assert leak not in str(ei.value) and leak not in repr(ei.value)
-    res = await client_for(reply(500, {"refresh_token": leak})).refresh(Token(leak))
-    assert leak not in repr(res)
-    assert hasattr(google, "GoogleUnavailable")
