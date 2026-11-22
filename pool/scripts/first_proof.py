@@ -68,6 +68,7 @@ async def attach() -> int:
 
             channel_id = None
             refreshed = await google.refresh(token)
+            print(f"post-attach refresh: {'ok' if isinstance(refreshed, Ok) else 'unknown'}")
             if isinstance(refreshed, Ok):
                 channel_id = await google.identify(refreshed.access_token)
                 if refreshed.new_token is not None:
@@ -103,8 +104,12 @@ async def revoke(account_id: int) -> int:
             print("refresh before revoke: ok")
             if first.new_token is not None:
                 token = first.new_token
-            print(f"revoke accepted: {await google.revoke(token)}")
+            accepted = await google.revoke(token)
+            print(f"revoke accepted: {accepted}")
             second = await google.refresh(token)
+        if isinstance(second, Refused) and not accepted:
+            print("INCONCLUSIVE: revoke call not accepted, yet refresh is refused", file=sys.stderr)
+            return 2
         if isinstance(second, Refused):
             print("REVOKED: refresh now refused")
             accounts.mark_removed(conn, account_id, OWNER, clock.now())

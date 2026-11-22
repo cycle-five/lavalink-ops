@@ -24,6 +24,8 @@ def _server(app, host: str, port: int) -> uvicorn.Server:
 
 async def run() -> None:
     s = get_settings()
+    if not s.pool_secret_key.strip():
+        raise SystemExit("POOL_SECRET_KEY is empty; refusing to start")
     db.connect(s.pool_db_path).close()  # create the schema before serving
     async with httpx.AsyncClient(timeout=15) as http:
         deps.set_http(http)

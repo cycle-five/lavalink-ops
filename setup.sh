@@ -56,6 +56,8 @@ if [ -f "$ENV_FILE" ]; then
     read -rp "  Overwrite with fresh secrets? [y/N] " answer
     if [[ ! "$answer" =~ ^[Yy]$ ]]; then
         log "Keeping existing .env"
+        log "To enable the pool, add POOL_SECRET_KEY (random string) and POOL_TOKEN_KEY"
+        log "(Fernet: head -c 32 /dev/urandom | base64 | tr '+/' '-_') to it yourself."
         log ""
         SKIP_ENV=true
     else
