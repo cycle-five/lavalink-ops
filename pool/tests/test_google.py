@@ -71,15 +71,24 @@ async def test_device_flow_failures_are_unavailable():
 async def test_poll_maps_each_answer():
     for err, want in [("authorization_pending", "pending"), ("slow_down", "slow_down"),
                       ("expired_token", "expired"), ("access_denied", "denied")]:
-        got = await client_for(reply(400, {"error": err})).poll("dc")
+        got = await client_for(reply(200, {"error": err})).poll("dc")
         assert got == want
+        # a 4xx carrying the same body maps the same way
+        assert await client_for(reply(400, {"error": err})).poll("dc") == want
     tok = await client_for(reply(200, {
         "refresh_token": "r", "access_token": "a", "expires_in": 3600})).poll("dc")
     assert isinstance(tok, Token) and tok.reveal() == "r"
 
 
+async def test_poll_pending_is_200_with_error_body():
+    # Real wire shape: Google answers 200 with an error body while waiting.
+    body = {"error": "authorization_pending", "error_description": "Precondition Required"}
+    assert await client_for(reply(200, body)).poll("dc") == "pending"
+
+
 async def test_poll_other_answers_are_unavailable():
-    for handler in (reply(400, {"error": "weird"}), reply(500, {}),
+    for handler in (reply(400, {"error": "weird"}), reply(200, {"error": "weird"}),
+                    reply(500, {}),
                     reply(200, {"access_token": "a"}),
                     lambda r: httpx.Response(200, text="<html>")):
         with pytest.raises(GoogleUnavailable):

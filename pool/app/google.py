@@ -115,16 +115,23 @@ class GoogleClient:
             resp = await self._http.post(TOKEN_URL, json=body)
         except httpx.HTTPError:
             raise GoogleUnavailable("token poll failed") from None
-        if resp.is_success:
-            data = _json(resp)
-            rt = data.get("refresh_token") if data else None
-            if isinstance(rt, str) and rt:
-                return Token(rt)
-            raise GoogleUnavailable("token poll response had no refresh token")
-        answer = _POLL_ERRORS.get(_error(resp) or "")
-        if answer is not None and resp.status_code < 500:
+        # Google reports device-flow state in the body's "error" field, and
+        # sends it with HTTP 200 while the user has not yet authorized.
+        if resp.status_code >= 500:
+            raise GoogleUnavailable(f"token poll returned {resp.status_code}")
+        data = _json(resp)
+        if data is None:
+            raise GoogleUnavailable(f"token poll returned {resp.status_code}")
+        err = data.get("error")
+        if err is not None:
+            answer = _POLL_ERRORS.get(err) if isinstance(err, str) else None
+            if answer is None:
+                raise GoogleUnavailable("token poll returned an unknown error")
             return answer
-        raise GoogleUnavailable(f"token poll returned {resp.status_code}")
+        rt = data.get("refresh_token")
+        if resp.is_success and isinstance(rt, str) and rt:
+            return Token(rt)
+        raise GoogleUnavailable("token poll response had no refresh token")
 
     async def refresh(self, token: Token) -> RefreshResult:
         body = {
