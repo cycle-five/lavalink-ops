@@ -339,7 +339,26 @@ Before the pages are built, with one real throwaway account and a script:
    load an age-gated video with the panel's track tester.
 2. Revoke the token at Google and show that a refresh is then refused.
 
-Both are gates. If the first fails the design is wrong. If no revocation
+Both are gates. If the first fails the design is wrong.
+
+## The first proof — RESULT (2026-11-22, run live on the dev host)
+
+Run end to end against real Google with a real throwaway account.
+
+- **Attach: PASS.** The device flow yielded a working refresh token (`post-attach refresh: ok`); the account was sealed and stored `idle`. `identify` returned no channel (the account has no YouTube channel) — the design allows this.
+- **Lease + push: PASS.** The admin pool client leased the account and pushed the token into Lavalink (`POST /youtube` 204); `GET /youtube` then showed the refresh token present. Playback works with the account's auth applied.
+- **Revoke: PASS.** `first_proof.py revoke` printed `REVOKED: refresh now refused` (refresh ok → revoke accepted → refresh refused), and the row was scrubbed to `state=removed`, no token, no owner/label. The donor promise holds.
+
+### Bug the gate caught (fixed)
+
+`poll()` assumed the device-flow token endpoint returns a 4xx while pending. Real Google returns **HTTP 200 with `{"error":"authorization_pending"}`**, so `poll()` failed on the first poll before the user authorized. Fixed to read the body's `error` regardless of status (matching the reference plugin), with a regression test. `refresh()` was correct (real Google returns 400 `invalid_grant`).
+
+### Strategic finding — OAuth's marginal value is narrow here
+
+With **bgutil-pot (PoToken) and yt-cipher already running**, the node plays most YouTube content — including normally age-restricted videos like Tyler, The Creator "Yonkers" — **without** OAuth. The donated-account token only adds value for content that still requires login even with a PoToken, which is a narrow and shifting set; a clean "fails without, works with" contrast could not be exhibited on currently-available content during the proof.
+
+Separately, the original motivating theory — that explicit-title **search** returns nothing for unauthenticated clients — was **disproven**: `ytsearch:Show Me Your Genitals Jon Lajoie` returns 0 results *signed in* too, so that filtering is not auth-related. The owner should weigh this before the donor-facing app (tasks 7-9) is built.
+ If no revocation
 call works for this client's tokens, the one promise made to donors cannot be
 kept, and the work stops and returns to the owner before any donor page is
 built. In either case this document is revised first.
