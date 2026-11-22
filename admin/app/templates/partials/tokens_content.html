@@ -71,17 +71,33 @@
                             ('bg-yellow-900 text-yellow-200 border border-yellow-700' if oauth_status == 'Needs Setup' else 'bg-gray-700 text-gray-300 border border-gray-600') }}">
                 {{ oauth_status }}
             </span>
-            <form hx-post="/tokens/rotate-oauth"
+            {% if not pool_enabled %}<form hx-post="/tokens/rotate-oauth"
                   hx-target="#pot-status"
                   hx-confirm="Clear the current OAuth refresh token and restart Lavalink? You'll need to enter a new device code at google.com/device.">
                 <button class="bg-gray-700 hover:bg-red-600 text-gray-200 hover:text-white text-xs font-medium py-1.5 px-3 rounded shadow-sm border border-gray-600 transition">
                     Rotate OAuth
                 </button>
-            </form>
+            </form>{% endif %}
         </div>
     </div>
 
-    {% if oauth_device_code %}
+    {% if pool_enabled %}
+    <dl class="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-4" id="pool-status">
+        <div class="bg-gray-900 px-4 py-3 rounded-md border border-gray-700">
+            <dt class="text-xs font-medium text-gray-400">Pool</dt>
+            <dd class="mt-1 text-sm text-white">{{ 'Connected' if pool_status.connected else 'Unreachable' }}</dd>
+        </div>
+        <div class="bg-gray-900 px-4 py-3 rounded-md border border-gray-700">
+            <dt class="text-xs font-medium text-gray-400">Account lease</dt>
+            <dd class="mt-1 text-sm text-white">{{ 'Held' if pool_status.has_lease else 'None' }}{% if pool_status.rotate_at %} (rotates at {{ pool_status.rotate_at }}){% endif %}</dd>
+        </div>
+        <div class="bg-gray-900 px-4 py-3 rounded-md border border-gray-700">
+            <dt class="text-xs font-medium text-gray-400">Last error</dt>
+            <dd class="mt-1 text-sm text-white">{{ pool_status.last_error or 'None' }}</dd>
+        </div>
+    </dl>
+    <p class="text-sm text-gray-400">OAuth is managed by the pool.</p>
+    {% elif oauth_device_code %}
     <!-- Active OAuth Prompt -->
     <div class="bg-blue-900/40 border border-blue-500/50 rounded-lg p-5 mb-4 text-center shadow-inner">
         <h4 class="text-blue-200 font-medium mb-2">OAuth Setup Required</h4>

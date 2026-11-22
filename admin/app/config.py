@@ -34,8 +34,17 @@ class Settings(BaseSettings):
     pot_refresh_enabled: bool = True
     pot_refresh_interval_hours: int = 6
     
+    # Pool mode (off unless both are set): lease a Google account from the
+    # pool service instead of using a locally-owned OAuth token.
+    pool_url: str = ""
+    pool_node_token: str = ""
+
     config_path: str = "/config/application.yml"
     state_path: str = "/state/state.json"
+
+    @property
+    def pool_enabled(self) -> bool:
+        return bool(self.pool_url and self.pool_node_token)
 
     @property
     def lavalink_url(self) -> str:

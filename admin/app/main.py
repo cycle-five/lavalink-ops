@@ -111,9 +111,21 @@ async def lifespan(app: FastAPI):
     from app.services.log_watcher import start_log_watcher
     app.state.log_watcher_task = asyncio.create_task(start_log_watcher())
 
+    if settings.pool_enabled:
+        from app.services.pool_client import get_pool_client
+        app.state.pool_task = asyncio.create_task(get_pool_client().run())
+
     yield
 
-    # Shutdown actions
+    # Shutdown actions — the pool task releases its lease while the HTTP
+    # client is still open.
+    if hasattr(app.state, "pool_task"):
+        app.state.pool_task.cancel()
+        try:
+            await app.state.pool_task
+        except asyncio.CancelledError:
+            pass
+
     client = get_http_client()
     await client.aclose()
     

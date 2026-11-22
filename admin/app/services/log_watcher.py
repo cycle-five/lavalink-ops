@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import re
+import time
 from collections import deque
 from datetime import datetime
 
@@ -16,6 +17,23 @@ RECENT_LOGS = deque(maxlen=500)
 OAUTH_CODE_PATTERN = re.compile(r"enter code ([A-Z0-9-]+)")
 OAUTH_SUCCESS_PATTERN = re.compile(r"OAuth integration was successful", re.IGNORECASE)
 
+# (kind, unix seconds) failures the pool client drains on each heartbeat.
+POOL_FAILURES: deque[tuple[str, int]] = deque(maxlen=100)
+
+_FAILURE_MARKERS = (
+    ("refresh_refused", ("Refreshing access token returned error", "Refreshing YouTube access token failed")),
+    ("bot_check", ("Sign in to confirm you",)),
+    ("login_required", ("This video requires login", "Please sign in")),
+)
+
+
+def classify_failure(line: str) -> str | None:
+    """Map a Lavalink log line to a pool failure kind, or None."""
+    for kind, markers in _FAILURE_MARKERS:
+        if any(m in line for m in markers):
+            return kind
+    return None
+
 
 def process_log_line(line: str, state) -> None:
     """Fold one Lavalink log line into the ring buffer and OAuth state.
@@ -27,6 +45,10 @@ def process_log_line(line: str, state) -> None:
     interface.
     """
     RECENT_LOGS.append(line)
+
+    failure = classify_failure(line)
+    if failure:
+        POOL_FAILURES.append((failure, int(time.time())))
 
     match = OAUTH_CODE_PATTERN.search(line)
     if match:

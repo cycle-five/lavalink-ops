@@ -115,3 +115,22 @@ def test_recent_logs_ring_buffer_capped_at_500():
     assert len(RECENT_LOGS) == 500
     assert RECENT_LOGS[0] == "line 50"
     assert log_watcher.RECENT_LOGS is RECENT_LOGS
+
+
+def test_classify_failure():
+    from app.services.log_watcher import classify_failure
+
+    assert classify_failure("Refreshing access token returned error: invalid_grant") == "refresh_refused"
+    assert classify_failure("Refreshing YouTube access token failed") == "refresh_refused"
+    assert classify_failure("Sign in to confirm you're not a bot") == "bot_check"
+    assert classify_failure("This video requires login") == "login_required"
+    assert classify_failure("Please sign in") == "login_required"
+    assert classify_failure("Track loaded fine") is None
+
+
+def test_process_log_line_queues_failures():
+    log_watcher.POOL_FAILURES.clear()
+    process_log_line("Sign in to confirm you are not a bot", FakeState())
+    process_log_line("ordinary line", FakeState())
+    assert [k for k, _ in log_watcher.POOL_FAILURES] == ["bot_check"]
+    log_watcher.POOL_FAILURES.clear()

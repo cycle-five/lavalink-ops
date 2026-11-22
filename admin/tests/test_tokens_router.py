@@ -18,6 +18,7 @@ def harness():
     settings = MagicMock()
     settings.pot_refresh_enabled = True
     settings.pot_refresh_interval_hours = 6
+    settings.pool_enabled = False
     state = MagicMock()
     # Behave like StateStore.get: return the caller's default for missing keys
     # (the tokens template iterates pot_history — a None there crashes it).
@@ -116,3 +117,24 @@ def test_manual_oauth_rotate_success_and_error_partials(harness):
         res = client.post("/tokens/rotate-oauth")
     assert res.status_code == 200
     assert "docker down" in res.text
+
+
+def test_pool_mode_shows_status_and_hides_rotate_oauth(harness):
+    client, _state = harness
+    fake = MagicMock()
+    fake.status.return_value = {"connected": True, "has_lease": True, "rotate_at": 1900000000, "last_error": None}
+    tokens_router.get_settings().pool_enabled = True
+    with patch.object(tokens_router.yaml_manager, "read_config", _config_with("")), \
+         patch.object(tokens_router, "get_pool_client", return_value=fake):
+        res = client.get("/tokens")
+        rotate = client.post("/tokens/rotate-oauth")
+    assert "Rotate OAuth" not in res.text
+    assert "OAuth is managed by the pool" in res.text and "Connected" in res.text
+    assert "managed by the pool" in rotate.text
+
+
+def test_without_pool_the_tokens_page_is_unchanged(harness):
+    client, _state = harness
+    with patch.object(tokens_router.yaml_manager, "read_config", _config_with("")):
+        res = client.get("/tokens")
+    assert "Rotate OAuth" in res.text and "pool-status" not in res.text

@@ -7,6 +7,7 @@ from fastapi.templating import Jinja2Templates
 
 from app.dependencies import get_settings, get_state
 from app.services import yaml_manager, pot, oauth
+from app.services.pool_client import get_pool_client
 
 router = APIRouter()
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -35,6 +36,8 @@ async def tokens_page(request: Request, hx_request: str | None = Header(default=
         "pot_auto_refresh": settings.pot_refresh_enabled,
         "pot_interval": settings.pot_refresh_interval_hours,
         "oauth_device_code": state.get("oauth_device_code"),
+        "pool_enabled": settings.pool_enabled,
+        "pool_status": get_pool_client().status() if settings.pool_enabled else None,
         "oauth_status": "Active" if oauth_refresh else ("Needs Setup" if state.get("oauth_device_code") else "Unknown"),
     }
 
@@ -72,6 +75,12 @@ async def manual_oauth_rotate(request: Request):
     device code. Use when switching burner accounts or when the existing
     refresh token has been invalidated by Google.
     """
+    if get_settings().pool_enabled:
+        return templates.TemplateResponse(
+            request=request,
+            name="partials/save_error.html",
+            context={"error": "OAuth is managed by the pool"},
+        )
     try:
         await oauth.rotate()
         return templates.TemplateResponse(
