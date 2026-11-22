@@ -6,7 +6,8 @@ CREATE TABLE IF NOT EXISTS accounts (
     id INTEGER PRIMARY KEY,
     owner TEXT,
     label TEXT,
-    state TEXT NOT NULL,
+    state TEXT NOT NULL CHECK (state IN
+        ('attaching','idle','leased','resting','retired','removed')),
     token BLOB,
     google_id TEXT,
     attached_at INTEGER,

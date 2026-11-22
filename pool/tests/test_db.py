@@ -7,7 +7,7 @@ from app.db import tx
 
 def _account(conn, n=1):
     conn.execute(
-        "INSERT INTO accounts (id, state, state_changed_at) VALUES (?, 'active', 0)", (n,)
+        "INSERT INTO accounts (id, state, state_changed_at) VALUES (?, 'idle', 0)", (n,)
     )
 
 
