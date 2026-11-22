@@ -17,7 +17,7 @@ from .deps import get_box, get_conn
 
 app = FastAPI(title="lavalink-pool node API", docs_url=None, redoc_url=None, openapi_url=None)
 
-KNOWN_KINDS = {"refresh_refused", "rate_limited", "auth_failed", "other"}
+KNOWN_KINDS = {"refresh_refused", "login_required", "bot_check", "other"}
 
 
 def _kind(raw: str | None) -> str:
@@ -76,12 +76,15 @@ def acquire(
     lease = leases.acquire(conn, nid, clock.now(), s)
     if lease is None:
         return Response(status_code=204)
-    return {
-        "lease_id": lease.id,
-        "refresh_token": box.open(lease.sealed_token).reveal(),
-        "heartbeat_seconds": s.pool_heartbeat_seconds,
-        "rotate_at": lease.rotate_at,
-    }
+    return JSONResponse(
+        {
+            "lease_id": lease.id,
+            "refresh_token": box.open(lease.sealed_token).reveal(),
+            "heartbeat_seconds": s.pool_heartbeat_seconds,
+            "rotate_at": lease.rotate_at,
+        },
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.post("/api/node/lease/{lease_id}/heartbeat")

@@ -64,7 +64,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_open_lease_per_node
 """
 
 
-def connect(path: str, check_same_thread: bool = True) -> sqlite3.Connection:
+def connect(
+    path: str, check_same_thread: bool = True, create_schema: bool = True
+) -> sqlite3.Connection:
     """Open the database, creating the schema.
 
     Autocommit (``isolation_level=None``): transactions are explicit via ``tx``.
@@ -78,7 +80,8 @@ def connect(path: str, check_same_thread: bool = True) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
-    conn.executescript(SCHEMA)
+    if create_schema:
+        conn.executescript(SCHEMA)
     return conn
 
 

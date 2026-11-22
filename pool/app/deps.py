@@ -50,7 +50,7 @@ def get_conn() -> Iterator:
         conn = _conn_factory()
     else:
         path = get_settings().pool_db_path
-        conn = db.connect(path, check_same_thread=False)
+        conn = db.connect(path, check_same_thread=False, create_schema=False)
     try:
         yield conn
     finally:

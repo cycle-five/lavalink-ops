@@ -39,7 +39,13 @@ async def run() -> None:
         loop = asyncio.get_running_loop()
         for sig in (signal.SIGINT, signal.SIGTERM):
             loop.add_signal_handler(sig, stop)
-        await asyncio.gather(*(srv.serve() for srv in servers))
+        async def serve(srv: uvicorn.Server) -> None:
+            try:
+                await srv.serve()
+            finally:
+                stop()  # either listener ending (even failing) stops the other
+
+        await asyncio.gather(*(serve(srv) for srv in servers))
 
 
 def main() -> None:

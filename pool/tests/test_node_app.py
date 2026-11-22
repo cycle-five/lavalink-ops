@@ -22,7 +22,7 @@ def env(tmp_path, monkeypatch):
     path = str(tmp_path / "p.db")
     seed = db.connect(path)
     box = TokenBox(get_settings().pool_token_key)
-    deps.set_conn_factory(lambda: db.connect(path, check_same_thread=False))
+    deps.set_conn_factory(lambda: db.connect(path, check_same_thread=False, create_schema=False))
     deps.set_box(box)
     monkeypatch.setattr(clock, "now", lambda: NOW)
     tok_a = nodes.create(seed, "a", NOW)
@@ -114,12 +114,56 @@ def test_heartbeat_keep_then_release_after_rotate_at(env):
 def test_heartbeat_reports_failures_and_three_rest_the_account(env):
     aid = add_idle(env.conn, env.box, now=NOW)
     body = lease(env).json()
-    f = [{"kind": "rate_limited", "at": NOW - 5}] * 3
+    f = [{"kind": "bot_check", "at": NOW - 5}] * 3
     r = hb(env, body["lease_id"], failures=f)
     assert r.json() == {"action": "release"}
     row = env.conn.execute("SELECT state FROM accounts WHERE id=?", (aid,)).fetchone()
     assert row["state"] == "resting"
     assert env.conn.execute("SELECT COUNT(*) FROM failures").fetchone()[0] == 3
+
+
+@pytest.mark.parametrize(
+    "sent,stored",
+    [
+        ("refresh_refused", "refresh_refused"),
+        ("login_required", "login_required"),
+        ("bot_check", "bot_check"),
+        ("other", "other"),
+        ("rate_limited", "other"),
+        ("auth_failed", "other"),
+    ],
+)
+def test_heartbeat_failure_kinds(env, sent, stored):
+    add_idle(env.conn, env.box, now=NOW)
+    body = lease(env).json()
+    hb(env, body["lease_id"], failures=[{"kind": sent, "at": NOW}])
+    assert env.conn.execute("SELECT kind FROM failures").fetchone()["kind"] == stored
+
+
+@pytest.mark.parametrize(
+    "sent,stored",
+    [
+        ("login_required", "login_required"),
+        ("bot_check", "bot_check"),
+        ("other", "other"),
+        ("rate_limited", "other"),
+        ("auth_failed", "other"),
+    ],
+)
+def test_release_failure_kinds(env, sent, stored):
+    add_idle(env.conn, env.box, now=NOW)
+    body = lease(env).json()
+    env.client.post(
+        f"/api/node/lease/{body['lease_id']}/release",
+        json={"reason": "failed", "kind": sent},
+        headers=env.h(env.tok_a),
+    )
+    assert env.conn.execute("SELECT kind FROM failures").fetchone()["kind"] == stored
+
+
+def test_lease_response_is_no_store(env):
+    add_idle(env.conn, env.box, now=NOW)
+    assert lease(env).headers["cache-control"] == "no-store"
 
 
 def test_unknown_failure_kind_is_stored_as_other(env):
