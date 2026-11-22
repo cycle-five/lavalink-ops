@@ -204,6 +204,10 @@ class PoolClient:
             res = await self._pool_post(f"/api/node/lease/{self.lease_id}/heartbeat", body)
             if res.status_code == 404:
                 # The pool no longer knows this lease; ask for a new one.
+                # Keep the token (the node keeps playing) and requeue what
+                # we drained; _unsent_refresh is left for the next lease.
+                for item in failures:
+                    log_watcher.POOL_FAILURES.append((item["kind"], item["at"]))
                 self.lease_id = None
                 self.rotate_at = None
                 self._pool_ok()

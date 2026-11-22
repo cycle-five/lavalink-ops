@@ -47,7 +47,7 @@ def process_log_line(line: str, state) -> None:
     RECENT_LOGS.append(line)
 
     failure = classify_failure(line)
-    if failure:
+    if failure and get_settings().pool_enabled:
         POOL_FAILURES.append((failure, int(time.time())))
 
     match = OAUTH_CODE_PATTERN.search(line)

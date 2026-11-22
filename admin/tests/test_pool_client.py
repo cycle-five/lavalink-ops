@@ -325,7 +325,15 @@ async def test_token_is_never_logged_or_written(world, tmp_path, caplog):
     settings.config_path = str(yml)
     caplog.set_level("DEBUG")
     pool_client.get_settings().config_path = str(yml)
-    with patch("app.services.yaml_manager.get_settings", return_value=settings):
+    # Wire the real StateStore to the temp file: any get_state().set(...) the
+    # pool path made would land in state.json.
+    state_settings = MagicMock()
+    state_settings.state_path = str(state)
+    with patch("app.services.yaml_manager.get_settings", return_value=settings), \
+         patch("app.dependencies.get_settings", return_value=state_settings):
+        from app.dependencies import get_state
+        get_state().set("probe", "ok")
+        assert "probe" in state.read_text()  # the wiring is live
         await pool_client.ensure_pool_config()
         c = PoolClient()
         await c.tick()
@@ -338,3 +346,38 @@ async def test_token_is_never_logged_or_written(world, tmp_path, caplog):
         assert secret not in caplog.text
         assert secret not in yml.read_text()
         assert secret not in state.read_text()
+
+
+@pytest.mark.asyncio
+async def test_heartbeat_404_drops_the_lease_keeps_the_token_and_releases_nothing(world):
+    world.heartbeat = [httpx.Response(404)]
+    world.lease = [httpx.Response(200, json=lease_body(TOKEN_A, "L1")),
+                   httpx.Response(200, json=lease_body(TOKEN_B, "L2"))]
+    c = PoolClient()
+    await c.tick()
+    log_watcher.POOL_FAILURES.append(("other", 7))
+    await c.tick()  # 404
+    assert c.lease_id is None and c.connected
+    assert list(log_watcher.POOL_FAILURES) == [("other", 7)]
+    assert [p["refreshToken"] for p in world.pushes()] == [TOKEN_A]  # no "" push
+    await c.tick()  # re-leases
+    assert c.lease_id == "L2"
+    assert [p["refreshToken"] for p in world.pushes()] == [TOKEN_A, TOKEN_B]
+    assert [r.url.path for r in world.requests if r.url.path.startswith("/api/")][:3] == [
+        "/api/node/lease", "/api/node/lease/L1/heartbeat", "/api/node/lease"]
+
+
+@pytest.mark.asyncio
+async def test_rotated_token_is_resent_after_a_failed_heartbeat(world):
+    c = PoolClient()
+    await c.tick()
+    world.plugin_get = [httpx.Response(200, json={"refreshToken": TOKEN_B})]
+    world.heartbeat = [httpx.Response(503), httpx.Response(200, json={"action": "keep"})]
+    await c.tick()  # rotated token adopted, heartbeat fails
+    await c.tick()  # resent
+    hb = world.heartbeats()
+    assert hb[0]["refresh_token"] == TOKEN_B
+    assert hb[1]["refresh_token"] == TOKEN_B
+    await c.tick()
+    assert "refresh_token" not in world.heartbeats()[2]
+    assert len(world.pushes()) == 1

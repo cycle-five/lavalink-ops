@@ -129,8 +129,15 @@ def test_classify_failure():
 
 
 def test_process_log_line_queues_failures():
+    from unittest.mock import MagicMock, patch
+
     log_watcher.POOL_FAILURES.clear()
-    process_log_line("Sign in to confirm you are not a bot", FakeState())
-    process_log_line("ordinary line", FakeState())
+    with patch.object(log_watcher, "get_settings", return_value=MagicMock(pool_enabled=True)):
+        process_log_line("Sign in to confirm you are not a bot", FakeState())
+        process_log_line("ordinary line", FakeState())
     assert [k for k, _ in log_watcher.POOL_FAILURES] == ["bot_check"]
+    with patch.object(log_watcher, "get_settings", return_value=MagicMock(pool_enabled=False)):
+        log_watcher.POOL_FAILURES.clear()
+        process_log_line("Sign in to confirm you are not a bot", FakeState())
+    assert not log_watcher.POOL_FAILURES
     log_watcher.POOL_FAILURES.clear()

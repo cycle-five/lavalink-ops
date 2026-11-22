@@ -38,7 +38,7 @@ async def tokens_page(request: Request, hx_request: str | None = Header(default=
         "oauth_device_code": state.get("oauth_device_code"),
         "pool_enabled": settings.pool_enabled,
         "pool_status": get_pool_client().status() if settings.pool_enabled else None,
-        "oauth_status": "Active" if oauth_refresh else ("Needs Setup" if state.get("oauth_device_code") else "Unknown"),
+        "oauth_status": "Managed by pool" if settings.pool_enabled else "Active" if oauth_refresh else ("Needs Setup" if state.get("oauth_device_code") else "Unknown"),
     }
 
     if hx_request:
