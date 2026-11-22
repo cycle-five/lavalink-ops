@@ -12,6 +12,7 @@ COPY pyproject.toml .
 RUN uv pip install --system --no-cache -r pyproject.toml
 
 COPY app/ app/
+COPY scripts/ scripts/
 
 # Non-root user; uid pinned so the data volume can be chowned to match.
 RUN useradd -m -u 1001 -U appuser

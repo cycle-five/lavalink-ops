@@ -2,7 +2,8 @@ services:
   # Init container — creates data directories and fixes ownership so the
   # non-root containers can write their bind-mounted paths on first run.
   # UID 322 = Lavalink container's built-in user.
-  # UID 1001 = admin container's appuser (see admin/Dockerfile, keep in sync).
+  # UID 1001 = admin and pool containers' appuser (see admin/Dockerfile and
+  # pool/Dockerfile, keep in sync).
   init:
     image: busybox:1.36.1
     container_name: lavalink-init
@@ -13,9 +14,9 @@ services:
       - ./data:/data
       - ./config:/config
     command: >
-      sh -c "mkdir -p /data/lavalink/plugins /data/lavalink/logs /data/admin &&
+      sh -c "mkdir -p /data/lavalink/plugins /data/lavalink/logs /data/admin /data/pool &&
              chown -R 322:322 /data/lavalink &&
-             chown -R 1001:1001 /data/admin /config &&
+             chown -R 1001:1001 /data/admin /data/pool /config &&
              echo 'Data directories ready'"
 
   lavalink:
@@ -168,6 +169,8 @@ services:
       - CONFIG_PATH=/config/application.yml
       - STATE_PATH=/state/state.json
       - DOCKER_HOST=tcp://127.0.0.1:2375
+      - POOL_URL=${POOL_URL:-}
+      - POOL_NODE_TOKEN=${POOL_NODE_TOKEN:-}
     volumes:
       - ./config:/config
       - ./data/admin:/state
@@ -182,3 +185,49 @@ services:
         condition: service_started
       bgutil-pot:
         condition: service_started
+
+  # Account pool: donors attach Google accounts, nodes lease them. Opt-in via
+  # the `pool` profile (docker compose --profile pool up --build -d).
+  # Same hardening as admin; the sqlite db lives on the ./data/pool bind mount.
+  pool:
+    profiles: [ "pool" ]
+    build:
+      context: ./pool
+      dockerfile: Dockerfile
+      network: host
+    container_name: lavalink-pool
+    restart: unless-stopped
+    network_mode: "host"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      - PYTHONDONTWRITEBYTECODE=1
+      - POOL_PUBLIC_URL=${POOL_PUBLIC_URL:-http://127.0.0.1:8090}
+      - POOL_SECRET_KEY=${POOL_SECRET_KEY:-change-me-pool-secret}
+      - POOL_TOKEN_KEY=${POOL_TOKEN_KEY:-}
+      - DISCORD_CLIENT_ID=${DISCORD_CLIENT_ID:-}
+      - DISCORD_CLIENT_SECRET=${DISCORD_CLIENT_SECRET:-}
+      - POOL_DB_PATH=${POOL_DB_PATH:-/data/pool.db}
+      - POOL_BIND_HOST=${POOL_BIND_HOST:-127.0.0.1}
+      - POOL_PORT=${POOL_PORT:-8090}
+      - POOL_NODE_BIND_HOST=${POOL_NODE_BIND_HOST:-127.0.0.1}
+      - POOL_NODE_PORT=${POOL_NODE_PORT:-8091}
+      - POOL_COOKIE_SECURE=${POOL_COOKIE_SECURE:-true}
+      - POOL_LEASE_HOURS=${POOL_LEASE_HOURS:-6}
+      - POOL_HEARTBEAT_SECONDS=${POOL_HEARTBEAT_SECONDS:-60}
+      - POOL_EXPIRED_LEASE_REST_SECONDS=${POOL_EXPIRED_LEASE_REST_SECONDS:-600}
+      - POOL_CHECK_INTERVAL_HOURS=${POOL_CHECK_INTERVAL_HOURS:-12}
+      - POOL_STRIKES=${POOL_STRIKES:-3}
+      - POOL_STRIKE_WINDOW_HOURS=${POOL_STRIKE_WINDOW_HOURS:-24}
+      - POOL_REST_HOURS=${POOL_REST_HOURS:-24}
+      - POOL_MAX_ACCOUNTS_PER_DONOR=${POOL_MAX_ACCOUNTS_PER_DONOR:-3}
+    volumes:
+      - ./data/pool:/data
+    depends_on:
+      init:
+        condition: service_completed_successfully

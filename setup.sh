@@ -25,6 +25,11 @@ generate_password() {
     head -c 256 /dev/urandom | LC_ALL=C tr -dc 'a-zA-Z0-9' | head -c "$length"
 }
 
+generate_fernet_key() {
+    # Fernet key = 32 random bytes, urlsafe base64 (padding kept).
+    head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '\n'
+}
+
 log() { echo "  $1"; }
 
 # --- Pre-flight ---
@@ -65,6 +70,8 @@ if [ "$SKIP_ENV" = false ]; then
     CIPHER_API_TOKEN="$(generate_secret 32)"
     ADMIN_PASSWORD="$(generate_password 16)"
     ADMIN_SECRET_KEY="$(generate_secret 48)"
+    POOL_SECRET_KEY="$(generate_secret 48)"
+    POOL_TOKEN_KEY="$(generate_fernet_key)"
 
     cat > "$ENV_FILE" <<EOF
 # =============================================================================
@@ -89,6 +96,15 @@ ADMIN_PORT=8080
 # --- PoToken Refresh ---
 POT_REFRESH_ENABLED=true
 POT_REFRESH_INTERVAL_HOURS=6
+
+# --- Account pool (docker compose --profile pool) ---
+# POOL_TOKEN_KEY seals refresh tokens at rest: losing it makes every stored
+# account unreadable. Back it up.
+POOL_SECRET_KEY=${POOL_SECRET_KEY}
+POOL_TOKEN_KEY=${POOL_TOKEN_KEY}
+POOL_PUBLIC_URL=http://127.0.0.1:8090
+DISCORD_CLIENT_ID=
+DISCORD_CLIENT_SECRET=
 EOF
 
     log "Generated .env with fresh secrets"
@@ -123,6 +139,7 @@ fi
 mkdir -p "$SCRIPT_DIR/data/lavalink/plugins"
 mkdir -p "$SCRIPT_DIR/data/lavalink/logs"
 mkdir -p "$SCRIPT_DIR/data/admin"
+mkdir -p "$SCRIPT_DIR/data/pool"
 
 # Lavalink runs as UID 322 inside the container — fix ownership so it can write plugins/logs
 if command -v chown &>/dev/null; then
