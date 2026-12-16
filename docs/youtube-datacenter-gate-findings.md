@@ -6,10 +6,13 @@
 YouTube content sits at the **resolve/load** step and is **IP-reputation based**.
 Neither a donated **OAuth account** nor a **PoToken** clears it on its own, and
 because stream URLs are **bound to the resolving IP**, you cannot resolve on a
-good IP and stream from a datacenter IP. Donated accounts are therefore
-**necessary but not sufficient**: age-gated tracks need **both a signed-in
-account and residential egress that carries the media bytes**. Either one alone
-fails. Datacenter IPv6 rotation is not a substitute for the residential half.
+good IP and stream from a datacenter IP. What a gated track needs varies by
+track. Some load anonymously from a clean residential IP (Yonkers did here).
+In the **worst case YouTube requires all three: a signed-in account, a
+PoToken, and a clean residential IP that carries the media bytes**. Donated
+accounts are therefore **necessary but not sufficient**: they cover one of the
+three, and from a datacenter IP they clear nothing. Datacenter IPv6 rotation
+is not a substitute for the residential IP.
 
 ---
 
@@ -24,8 +27,8 @@ Three beliefs motivated the account pool, and testing dismantled all three:
    authentication-related.
 2. **"A signed-in (OAuth) account unlocks content anonymous clients can't get."**
    **Not on its own:** from a datacenter IP the account does not clear the gate
-   (this document). It is one of the two things a gated track needs, not the
-   whole answer.
+   (this document). It is one of the three things the strictest tracks need
+   (account, PoToken, clean residential IP), not the whole answer.
 3. **"Resolve on good IPs, stream from datacenter IPs"** (the two-node split's
    premise). **Broken by stream-URL IP-binding** (section 4).
 
@@ -138,8 +141,8 @@ The findings refine its limits:
   clear it.
 - Therefore **gated content cannot be served from a datacenter streamer at
   all**, by any combination tested. It needs **residential egress for both the
-  resolve and the byte-fetch** (they can't be split), **together with a
-  signed-in account**.
+  resolve and the byte-fetch** (they can't be split), and for the strictest
+  tracks **a signed-in account and a PoToken as well**.
 
 This is also why cracktunes works today: the bot runs on a **residential IP**
 (issue #398), doing resolve *and* stream from that one residential IP. Moving
@@ -149,33 +152,37 @@ YouTube onto a datacenter breaks exactly the step measured here.
 
 | Lever | Fixes the datacenter gate? | Notes |
 |---|---|---|
-| **Donated OAuth account pool** | **Not alone** (necessary, not sufficient) | TV-only, playback-only; from a datacenter IP it never touches the gated load. Needed alongside residential egress. Mechanism works. |
-| **PoToken (bgutil)** | **No** (for gated, from datacenter) | WEB/WEBEMBEDDED only; helps bot-flagging/rate-limits, not the login gate here. |
+| **Donated OAuth account pool** | **Not alone** (necessary, not sufficient) | TV-only, playback-only; from a datacenter IP it never touches the gated load. Worst-case tracks need it alongside a PoToken and residential egress. Mechanism works. |
+| **PoToken (bgutil)** | **Not alone** (necessary, not sufficient) | WEB/WEBEMBEDDED only. From a datacenter it did not clear the gate for Yonkers; worst-case tracks need it alongside an account and residential egress. Also helps bot-flagging/rate-limits. |
 | **Datacenter IPv6 /64 rotation** (RoutePlanner) | **Unlikely** (untested) | Still datacenter reputation. Helps rate-limiting, not the reputation gate. |
-| **Residential/mobile proxy egress carrying stream bytes** | **Not alone** (necessary, not sufficient) | The only thing proven to clear the IP gate. Must carry the media bytes, not just resolve. Age-gated tracks also need a signed-in account. |
+| **Residential/mobile proxy egress carrying stream bytes** | **Not alone** (necessary, not sufficient) | The only thing proven to clear the IP gate, and enough on its own for some gated tracks (Yonkers). Must be clean and carry the media bytes, not just resolve. Worst-case tracks also need an account and a PoToken. |
 
 ## 8. Decision
 
 - **Hold the donor-facing app (account-pool tasks 7–9) until residential
-  egress exists.** Accounts are necessary but not sufficient: without
-  residential egress they cannot deliver age-gated tracks from a datacenter.
+  egress exists.** Accounts are necessary but not sufficient: without a clean
+  residential IP (and, for the strictest tracks, a PoToken) they cannot
+  deliver age-gated tracks from a datacenter.
 - **Keep the pool code.** Tasks 1–6 (the `pool/` service and the admin pool
   client) are complete, reviewed, and tested (110 pool tests, 188 admin tests)
   on branch `feat/account-pool`. The device-flow / lease / revoke mechanism is
   proven end-to-end against real Google, including the gate's bug fix (the
   device-flow poll returning HTTP 200 with `authorization_pending`).
 - **If cloud YouTube is still wanted, add residential-proxy egress alongside
-  the account pool** — a pool of residential/mobile IPs that carries the
-  stream, paired with signed-in accounts. Datacenter IP rotation replaces
-  neither.
+  the account pool and PoToken** — a pool of clean residential/mobile IPs
+  that carries the stream, paired with signed-in accounts and bgutil's
+  PoToken, so the worst case is covered. Datacenter IP rotation replaces none
+  of them.
 
 ## 9. Not tested (honesty / next steps)
 
-- **Residential + OAuth, measured.** In this run Yonkers loaded anonymously on
-  the residential host, a single sample. Operating experience is that
-  age-gated tracks need a signed-in account even on residential egress, which
-  is what the conclusion above rests on; a matrix of several gated tracks on
-  residential, with and without OAuth, would confirm it.
+- **Which tracks need which combination, measured.** In this run Yonkers
+  loaded anonymously on the residential host, a single sample. Operating
+  experience is that it varies by track and that the worst case needs a
+  signed-in account, a PoToken and a clean residential IP together, which is
+  what the conclusion above rests on. A matrix of several gated tracks on
+  residential, across OAuth on/off and PoToken on/off, would show how often
+  each combination is required.
 - **Datacenter IPv6 RoutePlanner** against the reputation gate. Inferred
   negative; not measured.
 - **Residential-proxy egress carrying stream bytes** (the recommended
