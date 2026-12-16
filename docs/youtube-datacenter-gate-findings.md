@@ -4,12 +4,12 @@
 **Context:** empirical testing done while validating the account pool (`docs/superpowers/specs/2026-11-22-account-pool-design.md`) and the two-node split (`DESIGN-two-node-split.md`).
 **Bottom line:** On a datacenter IP, the gate that blocks age/login-restricted
 YouTube content sits at the **resolve/load** step and is **IP-reputation based**.
-Neither a donated **OAuth account** nor a **PoToken** clears it, and because
-stream URLs are **bound to the resolving IP**, you cannot resolve on a good IP
-and stream from a datacenter IP. The donated-account ("google-auth") pool
-therefore provides **no benefit** for the datacenter YouTube problem. The real
-lever is **residential egress that carries the media bytes**, not accounts and
-not datacenter IPv6 rotation.
+Neither a donated **OAuth account** nor a **PoToken** clears it on its own, and
+because stream URLs are **bound to the resolving IP**, you cannot resolve on a
+good IP and stream from a datacenter IP. Donated accounts are therefore
+**necessary but not sufficient**: age-gated tracks need **both a signed-in
+account and residential egress that carries the media bytes**. Either one alone
+fails. Datacenter IPv6 rotation is not a substitute for the residential half.
 
 ---
 
@@ -23,7 +23,9 @@ Three beliefs motivated the account pool, and testing dismantled all three:
    results *signed in* too, on a residential IP. Search filtering is not
    authentication-related.
 2. **"A signed-in (OAuth) account unlocks content anonymous clients can't get."**
-   **Disproven for the datacenter case** (this document).
+   **Not on its own:** from a datacenter IP the account does not clear the gate
+   (this document). It is one of the two things a gated track needs, not the
+   whole answer.
 3. **"Resolve on good IPs, stream from datacenter IPs"** (the two-node split's
    premise). **Broken by stream-URL IP-binding** (section 4).
 
@@ -136,7 +138,8 @@ The findings refine its limits:
   clear it.
 - Therefore **gated content cannot be served from a datacenter streamer at
   all**, by any combination tested. It needs **residential egress for both the
-  resolve and the byte-fetch** (they can't be split).
+  resolve and the byte-fetch** (they can't be split), **together with a
+  signed-in account**.
 
 This is also why cracktunes works today: the bot runs on a **residential IP**
 (issue #398), doing resolve *and* stream from that one residential IP. Moving
@@ -146,29 +149,33 @@ YouTube onto a datacenter breaks exactly the step measured here.
 
 | Lever | Fixes the datacenter gate? | Notes |
 |---|---|---|
-| **Donated OAuth account pool** | **No** | TV-only, playback-only; never touches the gated load. Mechanism works, benefit absent. |
+| **Donated OAuth account pool** | **Not alone** (necessary, not sufficient) | TV-only, playback-only; from a datacenter IP it never touches the gated load. Needed alongside residential egress. Mechanism works. |
 | **PoToken (bgutil)** | **No** (for gated, from datacenter) | WEB/WEBEMBEDDED only; helps bot-flagging/rate-limits, not the login gate here. |
 | **Datacenter IPv6 /64 rotation** (RoutePlanner) | **Unlikely** (untested) | Still datacenter reputation. Helps rate-limiting, not the reputation gate. |
-| **Residential/mobile proxy egress carrying stream bytes** | **Yes** (expected) | The only thing proven to clear the gate (residential anonymous loaded+streamed everything). Must carry the media bytes, not just resolve. |
+| **Residential/mobile proxy egress carrying stream bytes** | **Not alone** (necessary, not sufficient) | The only thing proven to clear the IP gate. Must carry the media bytes, not just resolve. Age-gated tracks also need a signed-in account. |
 
 ## 8. Decision
 
-- **Shelve the donor-facing app (account-pool tasks 7–9).** It chases a benefit
-  the datacenter case does not receive.
+- **Hold the donor-facing app (account-pool tasks 7–9) until residential
+  egress exists.** Accounts are necessary but not sufficient: without
+  residential egress they cannot deliver age-gated tracks from a datacenter.
 - **Keep the pool code.** Tasks 1–6 (the `pool/` service and the admin pool
   client) are complete, reviewed, and tested (110 pool tests, 188 admin tests)
   on branch `feat/account-pool`. The device-flow / lease / revoke mechanism is
   proven end-to-end against real Google, including the gate's bug fix (the
   device-flow poll returning HTTP 200 with `authorization_pending`).
-- **If cloud YouTube is still wanted, pivot to residential-proxy egress** — a
-  pool of residential/mobile IPs that carries the stream, not a pool of Google
-  accounts and not datacenter IP rotation.
+- **If cloud YouTube is still wanted, add residential-proxy egress alongside
+  the account pool** — a pool of residential/mobile IPs that carries the
+  stream, paired with signed-in accounts. Datacenter IP rotation replaces
+  neither.
 
 ## 9. Not tested (honesty / next steps)
 
-- **Residential + OAuth for "playback requires sign-in" content.** Yonkers
-  streamed anonymously on residential, so it is not such a case; stricter
-  content might need OAuth to *stream* even on a good IP. Untested.
+- **Residential + OAuth, measured.** In this run Yonkers loaded anonymously on
+  the residential host, a single sample. Operating experience is that
+  age-gated tracks need a signed-in account even on residential egress, which
+  is what the conclusion above rests on; a matrix of several gated tracks on
+  residential, with and without OAuth, would confirm it.
 - **Datacenter IPv6 RoutePlanner** against the reputation gate. Inferred
   negative; not measured.
 - **Residential-proxy egress carrying stream bytes** (the recommended
