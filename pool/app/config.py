@@ -30,6 +30,14 @@ class Settings(BaseSettings):
     pool_rest_hours: float = 24
     pool_max_accounts_per_donor: int = 3
 
+    # Optional outbound proxy for every call to Google. With
+    # pool_require_proxy set, no client is built unless a proxy host is set.
+    pool_proxy_host: str = ""
+    pool_proxy_port: int = 0
+    pool_proxy_user: str = ""
+    pool_proxy_password: str = ""
+    pool_require_proxy: bool = False
+
     model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
 
 

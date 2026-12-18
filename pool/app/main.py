@@ -4,7 +4,6 @@ import asyncio
 import contextlib
 import signal
 
-import httpx
 import uvicorn
 
 from . import db, deps
@@ -27,7 +26,7 @@ async def run() -> None:
     if not s.pool_secret_key.strip():
         raise SystemExit("POOL_SECRET_KEY is empty; refusing to start")
     db.connect(s.pool_db_path).close()  # create the schema before serving
-    async with httpx.AsyncClient(timeout=15) as http:
+    async with deps.make_google_http(s) as http:
         deps.set_http(http)
         servers = [
             _server(donor_app, s.pool_bind_host, s.pool_port),
