@@ -1,4 +1,3 @@
-import httpx
 import pytest
 
 from app import account_cli, accounts, cli, db, deps
