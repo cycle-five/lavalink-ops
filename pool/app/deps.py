@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 import httpx
 
 from . import db
-from .config import get_settings
+from .config import Settings, get_settings
 from .crypto import TokenBox
 from .google import GoogleClient
 
@@ -18,6 +18,35 @@ _conn_factory: Callable[[], "db.sqlite3.Connection"] | None = None
 _box: TokenBox | None = None
 _http: httpx.AsyncClient | None = None
 _google: GoogleClient | None = None
+
+
+class ProxyRequired(RuntimeError):
+    """POOL_REQUIRE_PROXY is set but no proxy host is configured."""
+
+
+def make_google_http(s: Settings, timeout: float = 15) -> httpx.AsyncClient:
+    """The HTTP client for Google calls, routed through the proxy if set.
+
+    ``httpx.Proxy`` takes the credentials as a tuple and percent-encodes
+    them itself, so a password may contain any character. Nothing here puts
+    the password in a message.
+    """
+    host = s.pool_proxy_host.strip()
+    if not host:
+        if s.pool_require_proxy:
+            raise ProxyRequired(
+                "POOL_REQUIRE_PROXY is set but POOL_PROXY_HOST is empty;"
+                " refusing to reach Google directly"
+            )
+        return httpx.AsyncClient(timeout=timeout)
+    auth = (
+        (s.pool_proxy_user, s.pool_proxy_password)
+        if s.pool_proxy_user or s.pool_proxy_password
+        else None
+    )
+    port = f":{s.pool_proxy_port}" if s.pool_proxy_port else ""
+    proxy = httpx.Proxy(f"http://{host}{port}", auth=auth)
+    return httpx.AsyncClient(timeout=timeout, proxy=proxy)
 
 
 def set_conn_factory(f) -> None:
